@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AreaMeasure — площадь листа по фото с монетой</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/2.27.0/plotly.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;600;700&family=Inter:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        .font-display { font-family: 'Playfair Display', serif; }
+        .font-body { font-family: 'Inter', sans-serif; }
+        .font-mono { font-family: 'JetBrains Mono', monospace; }
+        .drop-zone.drag-over { background-color: #EBF8FF; border-color: #3498DB; transform: scale(1.02); }
+        .canvas-container { position: relative; display: inline-block; }
+        .overlay-canvas { position: absolute; top: 0; left: 0; pointer-events: none; }
+        .interactive-canvas { position: absolute; top: 0; left: 0; cursor: crosshair; }
+        .step-indicator.active { background-color: #3498DB; color: white; }
+        .step-indicator.completed { background-color: #27AE60; color: white; }
+    </style>
+</head>
+<body class="bg-gray-50 font-body">
+
+<nav class="bg-white shadow-sm border-b border-gray-200 sticky top-0 z-50">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+        <div class="flex justify-between items-center h-16">
+            <div class="flex items-center">
+                <h1 class="font-display text-2xl font-bold text-gray-800">AreaMeasure</h1>
+                <span class="ml-2 text-sm text-gray-500">Измерение площади листа</span>
+            </div>
+        </div>
+    </div>
+</nav>
+
+<main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+    <div class="text-center mb-12">
+        <h2 class="font-display text-4xl font-bold text-gray-800 mb-4">
+            Площадь листа по фото с монетой 1 рубль
+        </h2>
+        <p class="text-xl text-gray-600">Диаметр монеты 20.5 мм — эталон размера</p>
+    </div>
+
+    <div class="flex justify-center mb-8">
+        <div class="flex items-center space-x-4">
+            <div class="step-indicator active w-10 h-10 rounded-full flex items-center justify-center text-sm font-medium" data-step="1">1</div>
+            <div class="w-16 h-1 bg-gray-300"></div>
+            <div class="step-indicator w-10 h-10 rounded-full flex items-center justify-center text-sm font-medium bg-gray-300" data-step="2">2</div>
+            <div class="w-16 h-1 bg-gray-300"></div>
+            <div class="step-indicator w-10 h-10 rounded-full flex items-center justify-center text-sm font-medium bg-gray-300" data-step="3">3</div>
+        </div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div class="lg:col-span-2">
+            <!-- Загрузка -->
+            <div id="upload-section" class="bg-white rounded-xl shadow-lg p-8 mb-6">
+                <h3 class="font-display text-2xl font-semibold mb-6">Загрузите фото</h3>
+                <div id="drop-zone" class="drop-zone border-2 border-dashed border-gray-300 rounded-lg p-12 text-center cursor-pointer hover:border-blue-400 hover:bg-blue-50 transition-all">
+                    <svg class="mx-auto h-12 w-12 text-gray-400 mb-4" stroke="currentColor" fill="none" viewBox="0 0 48 48">
+                        <path d="M28 8H12a4 4 0 00-4 4v20m32-12v8m0 0v8a4 4 0 01-4 4H12a4 4 0 01-4-4v-4m32-4l-3.172-3.172a4 4 0 00-5.656 0L28 28M8 32l9.172-9.172a4 4 0 015.656 0L28 28m0 0l4 4m4-24h8m-4-4v8m-12 4h.02" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"></path>
+                    </svg>
+                    <p class="text-lg text-gray-600 mb-2">Перетащите фото или <span class="text-blue-600 font-medium">кликните для выбора</span></p>
+                    <p class="text-sm text-gray-500">JPG, PNG, WebP до 10 МБ</p>
+                    <input type="file" id="file-input" accept="image/*" class="hidden">
+                </div>
+                <div class="mt-6 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-sm">
+                    <strong class="text-yellow-800">Советы:</strong>
+                    <ul class="text-yellow-700 mt-2 space-y-1">
+                        <li>• Монета 1 рубль и лист лежат на одной плоскости</li>
+                        <li>• Фото строго сверху (перпендикулярно)</li>
+                        <li>• Хорошее освещение без теней</li>
+                    </ul>
+                </div>
+            </div>
+
+            <!-- Разметка -->
+            <div id="image-section" class="bg-white rounded-xl shadow-lg p-8 hidden">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="font-display text-2xl font-semibold">Разметка</h3>
+                    <button id="reset-image" class="px-4 py-2 bg-gray-100 rounded-lg hover:bg-gray-200">Новое фото</button>
+                </div>
+
+                <div id="tools-panel" class="mb-6 p-4 bg-gray-50 rounded-lg hidden flex flex-wrap gap-3 items-center justify-between">
+                    <div class="flex flex-wrap gap-3">
+                        <button id="coin-tool" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700">Отметить монету (2 клика)</button>
+                        <button id="area-tool" class="px-4 py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 opacity-50 cursor-not-allowed" disabled>Обвести лист</button>
+                        <button id="clear-points" class="px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700">Очистить</button>
+                        <button id="calculate-area" class="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 opacity-50 cursor-not-allowed" disabled>Рассчитать</button>
+                        <button id="undo-point" class="px-4 py-2 bg-gray-600 text-white rounded-lg hover:bg-gray-700">Отменить</button>
+                    </div>
+                    <div class="text-sm text-gray-600"><span id="points-count">0</span> точек</div>
+                </div>
+
+                <div class="canvas-container mx-auto">
+                    <img id="source-image" class="max-w-full h-auto rounded-lg shadow-md">
+                    <canvas id="overlay-canvas" class="overlay-canvas"></canvas>
+                    <canvas id="interactive-canvas" class="interactive-canvas"></canvas>
+                </div>
+
+                <div id="marking-status" class="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg text-blue-800">
+                    Нажмите кнопку «Отметить монету», затем дважды кликните по монете: сначала центр, потом край
+                </div>
+            </div>
+        </div>
+
+        <!-- Результаты -->
+        <div class="lg:col-span-1">
+            <div class="bg-white rounded-xl shadow-lg p-6 sticky top-24">
+                <h3 class="font-display text-2xl font-semibold mb-6">Результаты</h3>
+                <div id="results-placeholder" class="text-center py-8 text-gray-500">
+                    <svg class="mx-auto h-16 w-16 text-gray-300 mb-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"></path>
+                    </svg>
+                    Результаты появятся после расчёта
+                </div>
+
+                <div id="measurement-results" class="hidden space-y-6">
+                    <div class="p-4 bg-gray-50 rounded-lg text-sm">
+                        <h4 class="font-semibold mb-2">Монета 1 рубль</h4>
+                        <div>Диаметр: <span class="font-mono">20.5 мм</span></div>
+                        <div>Масштаб: <span id="scale-factor" class="font-mono">-</span> мм/px</div>
+                    </div>
+
+                    <div class="p-6 bg-green-50 border border-green-300 rounded-lg text-center">
+                        <div class="text-4xl font-bold text-green-700" id="area-mm">-</div>
+                        <div class="text-green-600">мм²</div>
+                        <div class="mt-4 grid grid-cols-2 gap-4 text-lg">
+                            <div><span id="area-cm" class="font-mono">-</span> см²</div>
+                            <div><span id="area-m" class="font-mono">-</span> м²</div>
+                        </div>
+                    </div>
+
+                    <div id="comparison-chart" style="height: 220px;"></div>
+
+                    <button id="new-measurement" class="w-full py-3 bg-blue-600 text-white rounded-lg hover:bg-blue-700">
+                        Новое измерение
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</main>
+
+<script>
+    const REAL_COIN_DIAMETER_MM = 20.5;
+
+    let img = null;
+    let coinCenter = null;
+    let coinEdge = null;
+    let leafPoints = [];
+    let currentMode = null;
+
+    const sourceImg = document.getElementById('source-image');
+    const overlay = document.getElementById('overlay-canvas');
+    const interactive = document.getElementById('interactive-canvas');
+    const ctx = overlay.getContext('2d');
+
+    const dropZone = document.getElementById('drop-zone');
+    const fileInput = document.getElementById('file-input');
+    const uploadSection = document.getElementById('upload-section');
+    const imageSection = document.getElementById('image-section');
+    const toolsPanel = document.getElementById('tools-panel');
+    const markingStatus = document.getElementById('marking-status');
+
+    const coinTool = document.getElementById('coin-tool');
+    const areaTool = document.getElementById('area-tool');
+    const clearBtn = document.getElementById('clear-points');
+    const calcBtn = document.getElementById('calculate-area');
+    const undoBtn = document.getElementById('undo-point');
+    const resetBtn = document.getElementById('reset-image');
+    const newBtn = document.getElementById('new-measurement');
+
+    // Загрузка изображения
+    dropZone.addEventListener('click', () => fileInput.click());
+    fileInput.addEventListener('change', e => e.target.files[0] && loadImage(e.target.files[0]));
+    dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+    dropZone.addEventListener('dragleave', () => dropZone.classList.remove('drag-over'));
+    dropZone.addEventListener('drop', e => {
+        e.preventDefault(); dropZone.classList.remove('drag-over');
+        if (e.dataTransfer.files[0]) loadImage(e.dataTransfer.files[0]);
+    });
+
+    function loadImage(file) {
+        const reader = new FileReader();
+        reader.onload = ev => {
+            img = new Image();
+            img.onload = () => {
+                sourceImg.src = img.src;
+                setupCanvases();
+                uploadSection.classList.add('hidden');
+                imageSection.classList.remove('hidden');
+                toolsPanel.classList.remove('hidden');
+                resetAll();
+            };
+            img.src = ev.target.result;
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function setupCanvases() {
+        const rect = sourceImg.getBoundingClientRect();
+        overlay.width = interactive.width = rect.width;
+        overlay.height = interactive.height = rect.height;
+        redraw();
+    }
+
+    function redraw() {
+        ctx.clearRect(0, 0, overlay.width, overlay.height);
+
+        if (coinCenter && coinEdge) {
+            const r = Math.hypot(coinCenter.x - coinEdge.x, coinCenter.y - coinEdge.y);
+            ctx.strokeStyle = '#E74C3C'; ctx.lineWidth = 3;
+            ctx.beginPath(); ctx.arc(coinCenter.x, coinCenter.y, r, 0, Math.PI*2); ctx.stroke();
+            ctx.fillStyle = '#E74C3C'; ctx.beginPath(); ctx.arc(coinCenter.x, coinCenter.y, 5, 0, Math.PI*2); ctx.fill();
+        }
+
+        if (leafPoints.length > 0) {
+            ctx.strokeStyle = '#3498DB'; ctx.lineWidth = 2; ctx.fillStyle = 'rgba(52,152,219,0.2)';
+            ctx.beginPath(); ctx.moveTo(leafPoints[0].x, leafPoints[0].y);
+            leafPoints.forEach(p => ctx.lineTo(p.x, p.y));
+            ctx.closePath(); ctx.fill(); ctx.stroke();
+
+            leafPoints.forEach((p,i) => {
+                ctx.fillStyle = '#3498DB'; ctx.beginPath(); ctx.arc(p.x, p.y, 5, 0, Math.PI*2); ctx.fill();
+                ctx.fillStyle = 'white'; ctx.font = '10px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+                ctx.fillText(i+1, p.x, p.y);
+            });
+        }
+    }
+
+    interactive.addEventListener('click', e => {
+        const rect = interactive.getBoundingClientRect();
+        const point = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+
+        if (currentMode === 'coin') {
+            if (!coinCenter) { coinCenter = point; markingStatus.textContent = 'Отлично! Теперь кликните по краю монеты'; }
+            else if (!coinEdge) {
+                coinEdge = point;
+                markingStatus.textContent = 'Монета отмечена — теперь обводите лист';
+                coinTool.disabled = true; coinTool.classList.add('opacity-50');
+                areaTool.disabled = false; areaTool.classList.remove('opacity-50');
+                currentMode = 'leaf'; updateStep(2);
+            }
+        } else if (currentMode === 'leaf') {
+            leafPoints.push(point);
+            document.getElementById('points-count').textContent = leafPoints.length;
+            if (leafPoints.length >= 3) { calcBtn.disabled = false; calcBtn.classList.remove('opacity-50'); }
+        }
+        redraw();
+    });
+
+    coinTool.onclick = () => { currentMode = 'coin'; markingStatus.textContent = 'Кликните по центру монеты, затем по её краю'; };
+    areaTool.onclick = () => { currentMode = 'leaf'; markingStatus.textContent = 'Кликайте по контуру листа'; };
+    clearBtn.onclick = resetAll;
+    undoBtn.onclick = () => { if (currentMode === 'leaf' && leafPoints.length > 0) { leafPoints.pop(); document.getElementById('points-count').textContent = leafPoints.length; if (leafPoints.length < 3) { calcBtn.disabled = true; calcBtn.classList.add('opacity-50'); } redraw(); }};
+    calcBtn.onclick = calculateArea;
+    resetBtn.onclick = () => location.reload();
+    newBtn.onclick = () => location.reload();
+
+    function resetAll() {
+        coinCenter = coinEdge = null; leafPoints = []; currentMode = null;
+        coinTool.disabled = false; coinTool.classList.remove('opacity-50');
+        areaTool.disabled = true; areaTool.classList.add('opacity-50');
+        calcBtn.disabled = true; calcBtn.classList.add('opacity-50');
+        document.getElementById('points-count').textContent = '0';
+        markingStatus.textContent = 'Нажмите «Отметить монету», затем дважды кликните по монете';
+        updateStep(1); redraw();
+    }
+
+    function updateStep(n) {
+        document.querySelectorAll('.step-indicator').forEach((el,i) => {
+            el.classList.remove('active','completed');
+            if (i < n-1) el.classList.add('completed');
+            if (i === n-1) el.classList.add('active');
+        });
+    }
+
+    function calculateArea() {
+        if (!coinCenter || !coinEdge || leafPoints.length < 3) return;
+        const pixelDiameter = Math.hypot(coinCenter.x - coinEdge.x, coinCenter.y - coinEdge.y) * 2;
+        const mmPerPixel = REAL_COIN_DIAMETER_MM / pixelDiameter;
+
+        let areaPx = 0;
+        for (let i = 0; i < leafPoints.length; i++) {
+            const a = leafPoints[i];
+            const b = leafPoints[(i+1) % leafPoints.length];
+            areaPx += a.x * b.y - b.x * a.y;
+        }
+        areaPx = Math.abs(areaPx) / 2;
+
+        const areaMm2 = areaPx * mmPerPixel * mmPerPixel;
+        const areaCm2 = areaMm2 / 100;
+        const areaM2 = areaMm2 / 1000000;
+
+        document.getElementById('scale-factor').textContent = mmPerPixel.toFixed(4);
+        document.getElementById('area-mm').textContent = areaMm2.toFixed(1);
+        document.getElementById('area-cm').textContent = areaCm2.toFixed(2);
+        document.getElementById('area-m').textContent = areaM2.toFixed(6);
+
+        document.getElementById('results-placeholder').classList.add('hidden');
+        document.getElementById('measurement-results').classList.remove('hidden');
+
+        Plotly.newPlot('comparison-chart', [{
+            type: 'bar', x: ['Монета 1 руб', 'Лист'],
+            y: [Math.PI * (10.25)**2, areaMm2],
+            marker: { color: ['#E74C3C', '#27AE60'] }
+        }], { margin: { t:10, b:40, l:40, r:10 }, height: 220, yaxis: { title: 'мм²' }}, {responsive: true, displayModeBar: false});
+
+        updateStep(3);
+    }
+
+    window.addEventListener('resize', () => img && setupCanvases());
+</script>
+</body>
+</html>
